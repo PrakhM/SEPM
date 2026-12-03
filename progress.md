@@ -23,7 +23,7 @@ Mid-sem scope = Increments 1–4 below, at minimum. Everything past that is
 | 4 | Savings Goals | In Progress | Backend service, CRUD routes/controller/validator and tests are done (`/api/savings-goals`, unit tests passing). `GoalsPage`/`GoalCard`/`GoalForm` are built with 45 component tests and a page integration suite; the DB-backed HTTP suite is written but unrun — blocked on `TEST_DATABASE_URL` |
 | 5 | Dashboard | In Progress | Aggregation endpoint (`GET /api/dashboard`) and the full dashboard UI (summary cards, category chart, recent list, skeleton loading) are done; unit + component tests pass and the endpoint was manually verified against 540 seeded rows, but the DB-backed HTTP suite is unrun — blocked on `TEST_DATABASE_URL` |
 | 6 | Subscriptions | In Progress | Backend service, CRUD routes/controller/validator and the pure rollup/renewal maths are done at `/api/subscriptions`, with unit + client tests passing. `SubscriptionsPage`/`SubscriptionCard`/`SubscriptionForm` are built. The DB-backed HTTP suite is written but unrun — blocked on `TEST_DATABASE_URL` |
-| 7 | Rule Engine | Not Started | |
+| 7 | Rule Engine | In Progress | Backend done: pure `ruleEngineService.evaluate`, FinancialRule CRUD under `/api/rule-engine/rules`, priority/reorder management, and automatic categorization in transaction creation. Rules management UI still to build |
 | 8 | Forecasting | Not Started | |
 | 9 | Anomaly Flagging | Not Started | |
 | 10 | Reports | Not Started | |
@@ -278,11 +278,27 @@ Status values: `Not Started`, `In Progress`, `Done`, `Blocked` (note why).
 
 ### Rule Engine
 
-- [ ] Prisma model
-- [ ] `ruleEngineService.evaluate(transaction, rules)`
-- [ ] Priority ordering + first-match logic
+- [x] Prisma model (already part of the initial migration)
+- [x] `ruleEngineService.evaluate(transaction, rules)` — pure, no DB access;
+      supports `description_contains` (case-insensitive) and
+      `amount_greater_than` (strict), skips inactive rules, and returns the
+      first matching `actionCategoryId` or `null`
+- [x] Priority ordering + first-match logic — stable sort by ascending
+      priority, so an unsorted caller list still resolves deterministically
+- [x] FinancialRule CRUD — `GET|POST /api/rule-engine/rules`,
+      `GET|PATCH|DELETE /api/rule-engine/rules/:id`, plus
+      `PATCH /api/rule-engine/rules/reorder` to reassign priorities 0..n-1;
+      every query is user-scoped and the action category must be usable by the
+      user
+- [x] Wired into `transactionService.createTransaction` — when no category is
+      supplied, active rules are evaluated; a match sets the category and
+      `source: 'rule'`, otherwise the row stays uncategorized (`categoryId:
+      null`)
 - [ ] Frontend rule management UI
-- [ ] Tests: priority/tie-break unit tests
+- [x] Tests: pure priority/first-match suite in
+      `tests/unit/ruleEngineService.test.js`, CRUD suite in
+      `tests/unit/ruleService.test.js`, and transaction categorization wiring
+      in `tests/unit/transactionService.test.js`
 
 ### Forecasting
 

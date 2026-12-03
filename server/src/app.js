@@ -10,6 +10,7 @@ import budgetRoutes from './routes/budgetRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import goalRoutes from './routes/goalRoutes.js';
+import ruleRoutes from './routes/ruleRoutes.js';
 import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 
@@ -28,6 +29,7 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/savings-goals', goalRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api/rule-engine/rules', ruleRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
