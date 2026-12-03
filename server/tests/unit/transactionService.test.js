@@ -21,6 +21,9 @@ vi.mock('../../src/lib/prismaClient.js', () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    financialRule: {
+      findMany: vi.fn(),
+    },
     $transaction: vi.fn(),
   },
 }));
@@ -83,6 +86,7 @@ function mockTransactionTx(overrides = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   prisma.idempotencyKey.delete.mockResolvedValue({});
+  prisma.financialRule.findMany.mockResolvedValue([]);
 });
 
 describe('createTransaction — idempotency', () => {
@@ -258,5 +262,74 @@ describe('createTransaction — idempotency', () => {
     const { data } = tx.transaction.create.mock.calls[0][0];
     expect(data.amount).toBe(124900);
     expect(Number.isInteger(data.amount)).toBe(true);
+  });
+});
+
+describe('createTransaction — rule engine categorization', () => {
+  const CATEGORY_ID = '33333333-3333-3333-3333-333333333333';
+  const RULE_ID = '44444444-4444-4444-4444-444444444444';
+
+  it('assigns the matching rule category and marks the source as rule', async () => {
+    prisma.idempotencyKey.findUnique.mockResolvedValue(null);
+    prisma.financialRule.findMany.mockResolvedValue([
+      {
+        id: RULE_ID,
+        userId: USER_ID,
+        priority: 0,
+        conditionType: 'description_contains',
+        conditionValue: 'zoya',
+        actionCategoryId: CATEGORY_ID,
+        isActive: true,
+      },
+    ]);
+
+    const tx = mockTransactionTx({
+      transaction: {
+        create: vi.fn().mockResolvedValue({
+          ...CREATED_ROW,
+          type: 'income',
+          categoryId: CATEGORY_ID,
+          source: 'rule',
+          category: { id: CATEGORY_ID, name: 'Shopping' },
+        }),
+      },
+    });
+
+    await createTransaction(USER_ID, { ...DATA, type: 'income' }, KEY);
+
+    expect(prisma.financialRule.findMany).toHaveBeenCalledWith({
+      where: { userId: USER_ID, isActive: true },
+      orderBy: { priority: 'asc' },
+    });
+    const { data } = tx.transaction.create.mock.calls[0][0];
+    expect(data.categoryId).toBe(CATEGORY_ID);
+    expect(data.source).toBe('rule');
+  });
+
+  it('leaves the category null and source manual when no rule matches', async () => {
+    prisma.idempotencyKey.findUnique.mockResolvedValue(null);
+    const tx = mockTransactionTx();
+
+    await createTransaction(USER_ID, DATA, KEY);
+
+    const { data } = tx.transaction.create.mock.calls[0][0];
+    expect(data.categoryId).toBeNull();
+    expect(data.source).toBe('manual');
+  });
+
+  it('does not consult the rule engine when a category is provided', async () => {
+    prisma.idempotencyKey.findUnique.mockResolvedValue(null);
+    const tx = mockTransactionTx();
+
+    await createTransaction(
+      USER_ID,
+      { ...DATA, type: 'income', categoryId: CATEGORY_ID },
+      KEY,
+    );
+
+    expect(prisma.financialRule.findMany).not.toHaveBeenCalled();
+    const { data } = tx.transaction.create.mock.calls[0][0];
+    expect(data.categoryId).toBe(CATEGORY_ID);
+    expect(data.source).toBe('manual');
   });
 });

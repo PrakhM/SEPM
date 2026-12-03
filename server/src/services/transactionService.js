@@ -7,6 +7,7 @@ import {
   evaluateThresholds,
   periodForDate,
 } from './budgetService.js';
+import { evaluate } from './ruleEngineService.js';
 
 /**
  * Transaction CRUD plus the idempotency pattern (conventions.md).
@@ -110,6 +111,28 @@ function budgetAlert(updated, amount) {
   };
 }
 
+async function resolveCategorization(userId, data) {
+  if (data.categoryId) {
+    return { categoryId: data.categoryId, source: data.source ?? 'manual' };
+  }
+
+  const rules = await prisma.financialRule.findMany({
+    where: { userId, isActive: true },
+    orderBy: { priority: 'asc' },
+  });
+
+  const matchedCategoryId = evaluate(
+    { description: data.description, amount: data.amount },
+    rules,
+  );
+
+  if (matchedCategoryId) {
+    return { categoryId: matchedCategoryId, source: 'rule' };
+  }
+
+  return { categoryId: null, source: data.source ?? 'manual' };
+}
+
 /**
  * Creates a transaction, at most once per Idempotency-Key.
  *
@@ -137,15 +160,17 @@ export async function createTransaction(userId, data, idempotencyKey) {
     };
   }
 
+  const { categoryId, source } = await resolveCategorization(userId, data);
+
   const payload = {
     userId,
-    categoryId: data.categoryId ?? null,
+    categoryId,
     type: data.type,
     amount: data.amount,
     description: data.description,
     paymentMethod: data.paymentMethod ?? null,
     date: new Date(data.date),
-    source: data.source ?? 'manual',
+    source,
   };
 
   try {
